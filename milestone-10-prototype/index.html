@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WOC Offboarding Guard</title>
+<style>
+:root{--ink:#1F2A30;--deep:#12312F;--teal:#0F766E;--red:#B91C1C;--amber:#B45309;--bg:#F6F8F8;--card:#fff;--line:#D7E0DE;--muted:#5B6B73}
+*{box-sizing:border-box}body{margin:0;font-family:Calibri,Carlito,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--deep);color:#fff;padding:18px 28px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{margin:0;font-family:Cambria,Caladea,Georgia,serif;font-size:26px}header p{margin:2px 0 0;color:#A7C4C0;font-size:14px}
+label.btn,button{background:var(--teal);color:#fff;border:0;border-radius:6px;padding:9px 14px;font-size:14px;cursor:pointer;font-family:inherit}
+button.ghost{background:#fff;color:var(--teal);border:1px solid var(--teal)}
+main{padding:22px 28px;max-width:1300px;margin:auto}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+.kpi{background:var(--card);border-radius:10px;padding:14px 16px;border:1px solid var(--line)}
+.kpi b{display:block;font-size:34px;font-family:Cambria,Caladea,Georgia,serif;color:var(--red)}.kpi span{font-size:14px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1.6fr 1fr;gap:18px}
+.card{background:var(--card);border-radius:10px;border:1px solid var(--line);padding:16px}
+.card h2{margin:0 0 10px;font-size:18px;color:var(--deep)}
+table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;background:#EEF3F2;padding:7px;font-weight:700}
+td{padding:7px;border-top:1px solid var(--line)}tr.sel{background:#E6F4F2}tbody tr{cursor:pointer}
+.pill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700;color:#fff}
+.High{background:var(--red)}.Medium{background:var(--amber)}.Low{background:var(--muted)}
+.check{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.check input{margin-top:3px}.done{color:var(--muted);text-decoration:line-through}
+.note{font-size:13px;color:var(--muted);margin-top:10px}.ok{color:var(--teal);font-weight:700}
+#log{font-size:13px;max-height:140px;overflow:auto;background:#EEF3F2;border-radius:6px;padding:8px;margin-top:10px}
+@media(max-width:900px){.kpis{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}}
+</style></head><body>
+<header><div><h1>WOC Offboarding Guard</h1><p id="src">Prototype · Track C, Team 5 · showing built-in sample data</p></div>
+<div><label class="btn">Load access log (.csv)<input type="file" id="file" accept=".csv" hidden></label>
+<button class="ghost" id="export">Export disable list</button></div></header>
+<main>
+<div class="kpis">
+ <div class="kpi"><b id="k1">-</b><span>inactive accounts with recent activity</span></div>
+ <div class="kpi"><b id="k2">-</b><span>events from inactive accounts</span></div>
+ <div class="kpi"><b id="k3">-</b><span>downloads + deletions by inactive accounts</span></div>
+ <div class="kpi"><b id="k4">-</b><span>inactive events never flagged</span></div>
+</div>
+<div class="grid">
+ <div class="card"><h2>Accounts to disable, riskiest first</h2>
+  <table><thead><tr><th>Employee</th><th>Events</th><th>Downloads</th><th>Deletes</th><th>Waiver files</th><th>Flagged</th><th>Risk</th></tr></thead><tbody id="rows"></tbody></table>
+  <div class="note">Risk = 5 per delete + 3 per download + 4 per waiver-folder touch + 1 per other event. High at 10+, Medium at 4+. Click a row to open its offboarding checklist.</div></div>
+ <div class="card"><h2 id="ctitle">Offboarding checklist</h2><div id="checks"><div class="note">Select an account.</div></div>
+  <div id="log"></div>
+  <div class="note">Human in the loop: this tool recommends. A manager ticks each step and the action is logged; nothing is disabled automatically.</div></div>
+</div>
+</main>
+<script>
+// Columns match the WOC Tableau source (woc_track_c_access):
+// Log_ID, Employee_ID, Employee_Status, Access_Date, Timestamp, System_Accessed, Action_Taken, Security_Flagged
+const SYSTEMS=['POS','Email','Google Drive - Customer Waivers','Rental Tracker','Payroll Portal'];
+function sample(){ // synthetic data shaped like the real log; not WOC's real records
+  let s=7, rnd=()=>((s=(s*9301+49297)%233280)/233280), rows=[], id=1;
+  const pick=a=>a[Math.floor(rnd()*a.length)];
+  const day=()=>{const d=new Date(2026,4,1+Math.floor(rnd()*61));return d.toISOString().slice(0,10)};
+  for(let i=0;i<475;i++) rows.push({Log_ID:id++,Employee_ID:'E'+(100+Math.floor(rnd()*60)),Employee_Status:'Active',Access_Date:day(),System_Accessed:pick(SYSTEMS),Action_Taken:pick(['View','View','Edit','Create']),Security_Flagged:'No'});
+  const inactive=Array.from({length:22},(_,i)=>'E'+(300+i));
+  const acts=[...Array(25).fill('Download'),...Array(4).fill('Delete'),...Array(96).fill(0).map(()=>pick(['View','View','Edit']))];
+  acts.forEach((a,i)=>rows.push({Log_ID:id++,Employee_ID:pick(inactive),Employee_Status:'Inactive',Access_Date:day(),
+    System_Accessed:(a==='Download'&&i<15)||(a==='Delete'&&i<27)?'Google Drive - Customer Waivers':pick(SYSTEMS),Action_Taken:a,Security_Flagged:i%21===3?'Yes':'No'}));
+  return rows;
+}
+function parseCSV(t){const L=t.trim().split(/\r?\n/);const h=L[0].split(',').map(x=>x.trim().replace(/"/g,''));
+  return L.slice(1).map(l=>{const v=l.split(',');const o={};h.forEach((k,i)=>o[k]=(v[i]||'').trim().replace(/"/g,''));return o;});}
+let DATA=sample(), sel=null, state={}, audit=[];
+const isInactive=r=>/inactive|former|terminated/i.test(r.Employee_Status);
+const isFlag=r=>/^(yes|true|1)$/i.test(r.Security_Flagged);
+const isWaiver=r=>/waiver/i.test(r.System_Accessed);
+function analyze(){
+  const inc=DATA.filter(isInactive), by={};
+  inc.forEach(r=>{const e=by[r.Employee_ID]??={id:r.Employee_ID,events:0,dl:0,del:0,waiver:0,flag:0,systems:new Set()};
+    e.events++; if(/download/i.test(r.Action_Taken))e.dl++; if(/delet/i.test(r.Action_Taken))e.del++; if(isWaiver(r))e.waiver++; if(isFlag(r))e.flag++; e.systems.add(r.System_Accessed);});
+  const list=Object.values(by).map(e=>{e.score=5*e.del+3*e.dl+4*e.waiver+(e.events-e.dl-e.del);e.level=e.score>=10?'High':e.score>=4?'Medium':'Low';return e}).sort((a,b)=>b.score-a.score);
+  k1.textContent=list.length; k2.textContent=inc.length+' / '+DATA.length;
+  k3.textContent=inc.filter(r=>/download|delet/i.test(r.Action_Taken)).length; k4.textContent=inc.filter(r=>!isFlag(r)).length;
+  rows.innerHTML=list.map(e=>`<tr data-id="${e.id}" class="${sel===e.id?'sel':''}"><td>${e.id}</td><td>${e.events}</td><td>${e.dl}</td><td>${e.del}</td><td>${e.waiver}</td><td>${e.flag}</td><td><span class="pill ${e.level}">${e.level}</span></td></tr>`).join('');
+  rows.querySelectorAll('tr').forEach(tr=>tr.onclick=()=>{sel=tr.dataset.id;analyze();checklist(list.find(x=>x.id===sel));});
+  window.LIST=list;
+}
+function checklist(e){
+  ctitle.textContent='Offboarding checklist: '+e.id;
+  const steps=[...[...e.systems].map(s=>'Disable access to '+s),'Rotate shared logins this person knew (Instagram, vendor portals)','Collect keys, badge and devices','Confirm in identity platform that account is disabled'];
+  if(e.waiver) steps.unshift('Check waiver folder version history and restore deleted files');
+  state[e.id]??={};
+  checks.innerHTML=steps.map((s,i)=>`<label class="check"><input type="checkbox" data-i="${i}" ${state[e.id][i]?'checked':''}><span class="${state[e.id][i]?'done':''}">${s}</span></label>`).join('')+
+   (steps.every((_,i)=>state[e.id][i])?'<div class="ok">All steps confirmed.</div>':'');
+  checks.querySelectorAll('input').forEach(cb=>cb.onchange=()=>{state[e.id][cb.dataset.i]=cb.checked;
+    audit.unshift(new Date().toLocaleString()+' · '+e.id+' · '+(cb.checked?'confirmed':'unchecked')+': '+steps[cb.dataset.i]);
+    log.innerHTML=audit.map(a=>'<div>'+a+'</div>').join(''); checklist(e);});
+}
+file.onchange=async ev=>{const f=ev.target.files[0];if(!f)return;DATA=parseCSV(await f.text());sel=null;src.textContent='Prototype · loaded '+f.name+' ('+DATA.length+' rows)';analyze();checks.innerHTML='<div class="note">Select an account.</div>';};
+exportBtn=document.getElementById('export');exportBtn.onclick=()=>{const csv='Employee_ID,Risk,Score,Events,Downloads,Deletes,Waiver_touches\n'+LIST.map(e=>[e.id,e.level,e.score,e.events,e.dl,e.del,e.waiver].join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='woc_accounts_to_disable.csv';a.click();};
+analyze();
+</script></body></html>
